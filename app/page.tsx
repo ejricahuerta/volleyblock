@@ -1,69 +1,85 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+import { asc, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { PlayerShell } from "@/components/player-shell";
+import { TeamCalendar } from "@/components/team-calendar";
+import { db } from "@/db";
+import { players } from "@/db/schema";
+import {
+  addDays,
+  startOfWeekMonday,
+  todayIso,
+  weekDates,
+} from "@/lib/calendar";
+import { loadRosterEffectiveSlotMaps } from "@/lib/load-effective-slots";
+import { loadLeagueDaysForWeek } from "@/lib/load-league-week";
+import { buildTeamMerge } from "@/lib/team-availability";
+import {
+  canAccessCaptain,
+  getCurrentPlayer,
+  hasTeamAuth,
+} from "@/lib/auth";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+type HomePageProps = {
+  searchParams: Promise<{ week?: string }>;
+};
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  if (!(await hasTeamAuth())) {
+    redirect("/unauthorized");
+  }
+
+  const params = await searchParams;
+  const player = await getCurrentPlayer();
+  const showCaptain = await canAccessCaptain();
+
+  const weekStart = startOfWeekMonday(
+    params.week && /^\d{4}-\d{2}-\d{2}$/.test(params.week)
+      ? params.week
+      : todayIso(),
+  );
+  const weekEnd = addDays(weekStart, 6);
+  const days = weekDates(weekStart);
+
+  const roster = await db
+    .select()
+    .from(players)
+    .where(eq(players.active, true))
+    .orderBy(asc(players.name));
+
+  const effectiveMaps = await loadRosterEffectiveSlotMaps(
+    roster.map((row) => row.id),
+    weekStart,
+    weekEnd,
+  );
+
+  const merge = buildTeamMerge(roster.length, effectiveMaps, days);
+  const leagueByDay = await loadLeagueDaysForWeek(weekStart);
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
+    <main className="shell page-enter">
+      <PlayerShell
+        player={player}
+        showCaptain={showCaptain}
+        showBottomNav={Boolean(player)}
+      >
+        <section className="page-header page-header--compact">
+          <p className="eyebrow">Team</p>
           <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
+            Who&apos;s <span className="accent-italic">free</span>
           </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+          <p>Green open · yellow ≈2 out · orange ≈3 · grey all out.</p>
+        </section>
+
+        <TeamCalendar
+          initialWeekStart={weekStart}
+          rosterSize={roster.length}
+          merge={merge}
+          playerNames={roster.map((p) => p.name)}
+          leagueByDay={leagueByDay}
+        />
+      </PlayerShell>
+    </main>
   );
 }
