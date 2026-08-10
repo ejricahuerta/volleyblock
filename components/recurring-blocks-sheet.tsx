@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import {
   clearRecurringBlocks,
   saveRecurringBlocks,
@@ -116,15 +116,17 @@ export function RecurringBlocksSheet({
   const [map, setMap] = useState<RecurringMap>(() => cloneMap(initial));
   const [editDay, setEditDay] = useState(0);
   const [pending, startTransition] = useTransition();
+  const seedKey = `${open}:${JSON.stringify(initial)}`;
+  const [appliedSeedKey, setAppliedSeedKey] = useState(seedKey);
 
-  useEffect(() => {
-    if (!open) return;
+  if (open && seedKey !== appliedSeedKey) {
+    setAppliedSeedKey(seedKey);
     setMap(cloneMap(initial));
     const firstWithBlocks = WEEKDAY_LABELS.findIndex(
       (_, weekday) => (initial[weekday] ?? []).length > 0,
     );
     setEditDay(firstWithBlocks >= 0 ? firstWithBlocks : 0);
-  }, [open, initial]);
+  }
 
   const editHours = useMemo(() => hoursForDay(map, editDay), [map, editDay]);
   const previewCount = useMemo(() => countSlots(map), [map]);

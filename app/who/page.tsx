@@ -13,10 +13,12 @@ export default async function WhoPage() {
     redirect("/unauthorized");
   }
 
-  const current = await getCurrentPlayer();
-  if (current) {
-    redirect("/me");
+  if (!(await canAccessCaptain())) {
+    const current = await getCurrentPlayer();
+    redirect(current ? "/me" : "/unauthorized");
   }
+
+  const current = await getCurrentPlayer();
 
   const roster = await db
     .select()
@@ -24,17 +26,23 @@ export default async function WhoPage() {
     .where(eq(players.active, true))
     .orderBy(asc(players.name));
 
-  const showCaptain = await canAccessCaptain();
-
   return (
     <main className="shell page-enter">
-      <PlayerShell showCaptain={showCaptain} showBottomNav={false}>
+      <PlayerShell
+        player={current}
+        showCaptain
+        showBottomNav={Boolean(current)}
+      >
         <section className="page-header page-header--compact">
-          <p className="eyebrow">Identity</p>
+          <p className="eyebrow">Captain</p>
           <h1>
-            Who&apos;s <span className="accent-italic">playing</span>?
+            Switch <span className="accent-italic">player</span>
           </h1>
-          <p>Tap your name to open your calendar.</p>
+          <p>
+            {current
+              ? `Signed in as ${current.name}. Pick another roster name.`
+              : "Pick a roster name to continue."}
+          </p>
         </section>
         <PlayerPicker players={roster} />
       </PlayerShell>

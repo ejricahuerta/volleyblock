@@ -1,12 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-
-const TEAM_AUTH_COOKIE = "team_auth";
-const TEAM_ADMIN_COOKIE = "team_admin";
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 90;
-
-function accessCode(): string {
-  return process.env.TEAM_ACCESS_CODE?.trim() || "1inch";
-}
+import {
+  COOKIE_MAX_AGE,
+  TEAM_ADMIN_COOKIE,
+  TEAM_AUTH_COOKIE,
+  getAccessCode,
+} from "@/lib/auth-shared";
 
 function isPublicPath(pathname: string): boolean {
   return (
@@ -25,11 +23,16 @@ export function proxy(request: NextRequest) {
   }
 
   const codeParam = searchParams.get("code");
-  const hasValidCode = codeParam !== null && codeParam === accessCode();
+  const hasValidCode = codeParam !== null && codeParam === getAccessCode();
   const hasAuthCookie = request.cookies.get(TEAM_AUTH_COOKIE)?.value === "1";
 
   if (!hasAuthCookie && !hasValidCode) {
-    return NextResponse.redirect(new URL("/unauthorized", request.url));
+    const unauth = new URL("/unauthorized", request.url);
+    const nameParam = searchParams.get("name");
+    if (nameParam) {
+      unauth.searchParams.set("name", nameParam);
+    }
+    return NextResponse.redirect(unauth);
   }
 
   const response = NextResponse.next();
@@ -58,16 +61,12 @@ export function proxy(request: NextRequest) {
       });
     }
 
-    // Strip auth query params after minting cookies
+    // Strip code/admin after minting cookies; keep name for identity resolve
     if (codeParam !== null) {
       const clean = request.nextUrl.clone();
       clean.searchParams.delete("code");
       clean.searchParams.delete("admin");
       const redirect = NextResponse.redirect(clean);
-      response.cookies.getAll().forEach((cookie) => {
-        redirect.cookies.set(cookie);
-      });
-      // Re-apply cookies explicitly for redirect response
       redirect.cookies.set({
         name: TEAM_AUTH_COOKIE,
         value: "1",
@@ -96,5 +95,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
 };

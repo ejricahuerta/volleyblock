@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useMemo,
   useState,
   useTransition,
@@ -88,6 +87,18 @@ export function TeamCalendar({
   const [sheetFocus, setSheetFocus] = useState<TeamUnavailableFocus | null>(
     null,
   );
+  const [propsWeek, setPropsWeek] = useState(initialWeekStart);
+
+  if (initialWeekStart !== propsWeek) {
+    setPropsWeek(initialWeekStart);
+    setWeekStart(initialWeekStart);
+    setSyncedWeek(initialWeekStart);
+    setMerge(initialMerge);
+    setPlayers(initialPlayers);
+    setLeagueByDay(initialLeague);
+    setSheetFocus(null);
+  }
+
   const weekLoading =
     weekPending || weekStart !== syncedWeek || weekStart !== initialWeekStart;
   const days = useMemo(() => weekDates(weekStart), [weekStart]);
@@ -95,20 +106,9 @@ export function TeamCalendar({
     pickDefaultDay(weekDates(initialWeekStart)),
   );
 
-  useEffect(() => {
-    setWeekStart(initialWeekStart);
-    setSyncedWeek(initialWeekStart);
-    setMerge(initialMerge);
-    setPlayers(initialPlayers);
-    setLeagueByDay(initialLeague);
-    setSheetFocus(null);
-  }, [initialWeekStart, initialMerge, initialPlayers, initialLeague]);
-
-  useEffect(() => {
-    setActiveDay((current) =>
-      days.includes(current) ? current : pickDefaultDay(days),
-    );
-  }, [days]);
+  if (!days.includes(activeDay)) {
+    setActiveDay(pickDefaultDay(days));
+  }
 
   const goWeek = useCallback(
     (delta: number) => {

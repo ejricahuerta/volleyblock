@@ -1,17 +1,21 @@
 import { cookies } from "next/headers";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { players, type Player, type PlayerRole } from "@/db/schema";
+import {
+  COOKIE_MAX_AGE,
+  PLAYER_ID_COOKIE,
+  TEAM_ADMIN_COOKIE,
+  TEAM_AUTH_COOKIE,
+} from "@/lib/auth-shared";
 
-export const TEAM_AUTH_COOKIE = "team_auth";
-export const TEAM_ADMIN_COOKIE = "team_admin";
-export const PLAYER_ID_COOKIE = "player_id";
-
-export const COOKIE_MAX_AGE = 60 * 60 * 24 * 90;
-
-export function getAccessCode(): string {
-  return process.env.TEAM_ACCESS_CODE?.trim() || "1inch";
-}
+export {
+  COOKIE_MAX_AGE,
+  PLAYER_ID_COOKIE,
+  TEAM_ADMIN_COOKIE,
+  TEAM_AUTH_COOKIE,
+  getAccessCode,
+} from "@/lib/auth-shared";
 
 export async function hasTeamAuth(): Promise<boolean> {
   const jar = await cookies();
@@ -40,6 +44,53 @@ export async function getCurrentPlayer(): Promise<Player | null> {
 
   if (!player || !player.active) return null;
   return player;
+}
+
+/** Case-insensitive exact match on active roster name. */
+export async function findActivePlayerByName(
+  rawName: string,
+): Promise<Player | null> {
+  const name = rawName.trim();
+  if (!name) return null;
+
+  const [player] = await db
+    .select()
+    .from(players)
+    .where(
+      and(
+        eq(players.active, true),
+        sql`lower(${players.name}) = ${name.toLowerCase()}`,
+      ),
+    )
+    .limit(1);
+
+  return player ?? null;
+}
+
+export async function setTeamAuthCookie(): Promise<void> {
+  const jar = await cookies();
+  jar.set({
+    name: TEAM_AUTH_COOKIE,
+    value: "1",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: COOKIE_MAX_AGE,
+  });
+}
+
+export async function setPlayerIdCookie(playerId: string): Promise<void> {
+  const jar = await cookies();
+  jar.set({
+    name: PLAYER_ID_COOKIE,
+    value: playerId,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: COOKIE_MAX_AGE,
+  });
 }
 
 export async function canAccessCaptain(): Promise<boolean> {

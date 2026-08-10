@@ -6,7 +6,7 @@ Mobile-first practice availability and Friday league absence tracking for **1 In
 
 - Next.js App Router + TypeScript
 - Supabase / Vercel Postgres via Drizzle ORM (`postgres.js`)
-- Edge proxy team-code auth + player identity cookie
+- Edge proxy team-code auth + name identity (form or `?code=&name=`)
 - 6ixBack cream / ink / orange theme (Fraunces + Inter + JetBrains Mono)
 - Player shell: bottom nav (Team / Mine / League), top bar, action sheets
 
@@ -38,10 +38,11 @@ npm run db:seed
 npm run dev
 ```
 
-5. Open with the team code:
+5. Open with name + team code:
 
-- Players: `http://localhost:3000/?code=1inch`
-- Captain dashboard unlock: `http://localhost:3000/?code=1inch&admin=true`
+- Form: `http://localhost:3000/unauthorized`
+- Deep link: `http://localhost:3000/?code=1inch&name=Ed` (name is case-insensitive)
+- Captain unlock: `http://localhost:3000/?code=1inch&name=Queenie&admin=true`
 
 ## Deploy on Vercel
 
@@ -49,7 +50,7 @@ npm run dev
 2. Add a **Postgres** store (Vercel Marketplace / Neon) and link it so `POSTGRES_URL` is injected.
 3. Set `TEAM_ACCESS_CODE` (default `1inch` if unset).
 4. Run the SQL migration against the production database.
-5. Deploy. Share `https://<domain>/?code=<TEAM_ACCESS_CODE>` with the roster; captains also get `&admin=true` or a `captain` role player.
+5. Deploy. Share `https://<domain>/?code=<TEAM_ACCESS_CODE>&name=<PlayerName>` with the roster (names are case-insensitive). Captains also get `&admin=true` or a `captain` role player. Or use the name + code form at `/unauthorized`.
 
 ## Scripts
 

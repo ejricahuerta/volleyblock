@@ -2,9 +2,7 @@
 
 import {
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
   useTransition,
 } from "react";
@@ -116,46 +114,47 @@ export function PracticeCalendar({
     () => expandRecurringToWeek(weekStart, recurring),
     [weekStart, recurring],
   );
-  const pendingWrites = useRef(0);
+  const [pendingWrites, setPendingWrites] = useState(0);
+  const [propsWeek, setPropsWeek] = useState(initialWeekStart);
+  const [slotsProp, setSlotsProp] = useState(initialSlots);
+  const [recurringProp, setRecurringProp] = useState(initialRecurring);
+  const [leagueProp, setLeagueProp] = useState(initialLeague);
+  const [dayProp, setDayProp] = useState(initialDay);
 
-  useEffect(() => {
+  if (initialWeekStart !== propsWeek) {
+    setPropsWeek(initialWeekStart);
     setWeekStart(initialWeekStart);
     setSyncedWeek(initialWeekStart);
     setEditSeed(null);
     setShowWorkHours(false);
     setShowMore(false);
-  }, [initialWeekStart]);
+  }
 
-  useEffect(() => {
-    if (pendingWrites.current > 0) return;
+  if (initialSlots !== slotsProp && pendingWrites === 0) {
+    setSlotsProp(initialSlots);
     setSlots(initialSlots);
-  }, [initialSlots]);
+  }
 
-  useEffect(() => {
+  if (initialRecurring !== recurringProp) {
+    setRecurringProp(initialRecurring);
     setRecurring(initialRecurring);
-  }, [initialRecurring]);
+  }
 
-  useEffect(() => {
+  if (initialLeague !== leagueProp) {
+    setLeagueProp(initialLeague);
     setLeagueByDay(initialLeague);
-  }, [initialLeague]);
+  }
 
-  useEffect(() => {
-    setActiveDay((current) =>
-      days.includes(current)
-        ? current
-        : pickDefaultDay(days, initialDay),
-    );
-  }, [days, initialDay]);
+  if (!days.includes(activeDay)) {
+    setActiveDay(pickDefaultDay(days, initialDay));
+  }
 
-  useEffect(() => {
+  if (initialDay !== dayProp) {
+    setDayProp(initialDay);
     if (initialDay && days.includes(initialDay)) {
       setActiveDay(initialDay);
     }
-  }, [initialDay, days]);
-
-  useEffect(() => {
-    setEditSeed(null);
-  }, [weekStart]);
+  }
 
   const isBlocked = useCallback(
     (day: string, hour: number) => (slots[day] ?? []).includes(hour),
@@ -209,7 +208,7 @@ export function PracticeCalendar({
     if (editable.length === 0) return;
 
     applyCellsLocally(editable, mode);
-    pendingWrites.current += 1;
+    setPendingWrites((count) => count + 1);
     setEditPending(true);
 
     const n = editable.length;
@@ -231,7 +230,7 @@ export function PracticeCalendar({
       } catch {
         toast("Couldn’t save — try again", "error");
       } finally {
-        pendingWrites.current = Math.max(0, pendingWrites.current - 1);
+        setPendingWrites((count) => Math.max(0, count - 1));
         setEditPending(false);
       }
     });
@@ -260,7 +259,7 @@ export function PracticeCalendar({
       for (const day of editableDays) delete next[day];
       return applyLeagueDayBlocks(next, leagueDaySet);
     });
-    pendingWrites.current += 1;
+    setPendingWrites((count) => count + 1);
     startTransition(async () => {
       try {
         await clearPracticeDays(editableDays);
@@ -268,7 +267,7 @@ export function PracticeCalendar({
       } catch {
         toast("Couldn’t save — try again", "error");
       } finally {
-        pendingWrites.current = Math.max(0, pendingWrites.current - 1);
+        setPendingWrites((count) => Math.max(0, count - 1));
       }
     });
   }
@@ -280,7 +279,7 @@ export function PracticeCalendar({
       delete next[activeDay];
       return applyLeagueDayBlocks(next, leagueDaySet);
     });
-    pendingWrites.current += 1;
+    setPendingWrites((count) => count + 1);
     startTransition(async () => {
       try {
         await clearPracticeDays([activeDay]);
@@ -288,7 +287,7 @@ export function PracticeCalendar({
       } catch {
         toast("Couldn’t save — try again", "error");
       } finally {
-        pendingWrites.current = Math.max(0, pendingWrites.current - 1);
+        setPendingWrites((count) => Math.max(0, count - 1));
       }
     });
   }

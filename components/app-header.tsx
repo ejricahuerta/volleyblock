@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { clearPlayer } from "@/app/actions/auth";
 import type { Player } from "@/db/schema";
 
 type AppHeaderProps = {
@@ -25,15 +24,15 @@ export function AppHeader({ player, showCaptain }: AppHeaderProps) {
                 Captain →
               </Link>
             ) : null}
-            <form action={clearPlayer}>
-              <button type="submit" className="btn btn-sm btn-ghost">
+            {showCaptain ? (
+              <Link href="/who" className="btn btn-sm btn-ghost">
                 Switch
-              </button>
-            </form>
+              </Link>
+            ) : null}
           </>
         ) : (
-          <Link href="/who" className="btn btn-sm btn-secondary">
-            Sign in as player →
+          <Link href="/unauthorized" className="btn btn-sm btn-secondary">
+            Sign in →
           </Link>
         )}
       </nav>
