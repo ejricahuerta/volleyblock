@@ -56,6 +56,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const merge = buildTeamMerge(roster.length, effectiveMaps, days);
   const leagueByDay = await loadLeagueDaysForWeek(weekStart);
+  const playerAvailability = roster.map((row, index) => ({
+    id: row.id,
+    name: row.name,
+    slots: effectiveMaps[index] ?? {},
+  }));
 
   return (
     <main className="shell page-enter">
@@ -69,14 +74,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <h1>
             Who&apos;s <span className="accent-italic">free</span>
           </h1>
-          <p>Green open · yellow ≈2 out · orange ≈3 · grey all out.</p>
+          <p>Open · partial · half out · all out · league.</p>
         </section>
 
         <TeamCalendar
           initialWeekStart={weekStart}
           rosterSize={roster.length}
           merge={merge}
-          playerNames={roster.map((p) => p.name)}
+          playerAvailability={playerAvailability}
           leagueByDay={leagueByDay}
         />
       </PlayerShell>

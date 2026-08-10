@@ -194,7 +194,7 @@ export function RecurringBlocksSheet({
       onClose={onClose}
       eyebrow="Defaults"
       title="Recurring availability"
-      hint="Set custom hours per day, then stack Weekdays 9–5 / evenings on top — presets won’t wipe your custom slots."
+      hint="Defaults for every week. Set custom hours per day, then stack Weekdays 9–5 / evenings on top — presets won’t wipe your custom slots."
       footer={
         <>
           <button
@@ -292,7 +292,7 @@ export function RecurringBlocksSheet({
       <p className="action-sheet__hint" style={{ marginTop: 8 }}>
         {previewCount === 0
           ? "Nothing selected — save clears weekly defaults."
-          : `${previewCount} weekly slots blocked by default.`}
+          : `${previewCount} weekly slot${previewCount === 1 ? "" : "s"} unavailable by default.`}
       </p>
     </ActionSheet>
   );

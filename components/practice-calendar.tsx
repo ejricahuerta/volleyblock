@@ -17,6 +17,10 @@ import {
 import { CalendarWeekSkeleton } from "@/components/calendar-week-skeleton";
 import { LeagueDayBanner } from "@/components/league-day-banner";
 import { ActionSheet } from "@/components/mobile/action-sheet";
+import {
+  PracticeAvailabilitySheet,
+  type PracticeEditSeed,
+} from "@/components/practice-availability-sheet";
 import { RecurringBlocksSheet } from "@/components/recurring-blocks-sheet";
 import { useToast } from "@/components/toast";
 import {
@@ -52,38 +56,15 @@ type PracticeCalendarProps = {
   initialRecurring?: RecurringMap;
   leagueByDay?: Record<string, LeagueDayInfo>;
   canEditLeague?: boolean;
+  initialDay?: string;
 };
 
 function cellKey(cell: Cell): string {
   return `${cell.day}:${cell.hour}`;
 }
 
-function hoursInRange(a: number, b: number): number[] {
-  const min = Math.min(a, b);
-  const max = Math.max(a, b);
-  return PRACTICE_HOURS.filter((hour) => hour >= min && hour <= max);
-}
-
-function cellsInRect(a: Cell, b: Cell, days: string[]): Cell[] {
-  const dayA = days.indexOf(a.day);
-  const dayB = days.indexOf(b.day);
-  if (dayA < 0 || dayB < 0) return [];
-
-  const minDay = Math.min(dayA, dayB);
-  const maxDay = Math.max(dayA, dayB);
-  const minHour = Math.min(a.hour, b.hour);
-  const maxHour = Math.max(a.hour, b.hour);
-
-  const out: Cell[] = [];
-  for (let d = minDay; d <= maxDay; d++) {
-    for (let hour = minHour; hour <= maxHour; hour++) {
-      out.push({ day: days[d], hour });
-    }
-  }
-  return out;
-}
-
-function pickDefaultDay(days: string[]): string {
+function pickDefaultDay(days: string[], preferred?: string): string {
+  if (preferred && days.includes(preferred)) return preferred;
   const today = todayIso();
   return days.includes(today) ? today : days[0];
 }
@@ -94,6 +75,7 @@ export function PracticeCalendar({
   initialRecurring = {},
   leagueByDay: initialLeague = {},
   canEditLeague = false,
+  initialDay,
 }: PracticeCalendarProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -104,6 +86,8 @@ export function PracticeCalendar({
     useState<Record<string, LeagueDayInfo>>(initialLeague);
   const [showWorkHours, setShowWorkHours] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [editSeed, setEditSeed] = useState<PracticeEditSeed | null>(null);
+  const [editPending, setEditPending] = useState(false);
   const [weekPending, startWeekTransition] = useTransition();
   const [, startTransition] = useTransition();
   const [syncedWeek, setSyncedWeek] = useState(initialWeekStart);
@@ -115,28 +99,31 @@ export function PracticeCalendar({
     () => new Set(seasonLeagueDaysInWeek(days)),
     [days],
   );
+  const leagueDaySet = useMemo(() => {
+    const set = new Set(leagueDays);
+    for (const day of Object.keys(leagueByDay)) set.add(day);
+    return set;
+  }, [leagueDays, leagueByDay]);
   const [activeDay, setActiveDay] = useState(() =>
-    pickDefaultDay(weekDates(initialWeekStart)),
+    pickDefaultDay(weekDates(initialWeekStart), initialDay),
   );
   const activeLeague = leagueByDay[activeDay];
   const isLeagueDay = useCallback(
-    (day: string) => leagueDays.has(day) || Boolean(leagueByDay[day]),
-    [leagueDays, leagueByDay],
+    (day: string) => leagueDaySet.has(day),
+    [leagueDaySet],
   );
   const recurringWeek = useMemo(
     () => expandRecurringToWeek(weekStart, recurring),
     [weekStart, recurring],
   );
-
-  const [dragAnchor, setDragAnchor] = useState<Cell | null>(null);
-  const [dragCurrent, setDragCurrent] = useState<Cell | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const dragMode = useRef<"block" | "unblock">("block");
   const pendingWrites = useRef(0);
 
   useEffect(() => {
     setWeekStart(initialWeekStart);
     setSyncedWeek(initialWeekStart);
+    setEditSeed(null);
+    setShowWorkHours(false);
+    setShowMore(false);
   }, [initialWeekStart]);
 
   useEffect(() => {
@@ -154,22 +141,21 @@ export function PracticeCalendar({
 
   useEffect(() => {
     setActiveDay((current) =>
-      days.includes(current) ? current : pickDefaultDay(days),
+      days.includes(current)
+        ? current
+        : pickDefaultDay(days, initialDay),
     );
-  }, [days]);
+  }, [days, initialDay]);
 
-  const dragKeys = useMemo(() => {
-    if (!dragAnchor || !dragCurrent) return new Set<string>();
-    return new Set(
-      cellsInRect(dragAnchor, dragCurrent, days).map((cell) => cellKey(cell)),
-    );
-  }, [dragAnchor, dragCurrent, days]);
+  useEffect(() => {
+    if (initialDay && days.includes(initialDay)) {
+      setActiveDay(initialDay);
+    }
+  }, [initialDay, days]);
 
-  const mobileDragHours = useMemo(() => {
-    if (!dragAnchor || !dragCurrent) return new Set<number>();
-    if (dragAnchor.day !== activeDay) return new Set<number>();
-    return new Set(hoursInRange(dragAnchor.hour, dragCurrent.hour));
-  }, [dragAnchor, dragCurrent, activeDay]);
+  useEffect(() => {
+    setEditSeed(null);
+  }, [weekStart]);
 
   const isBlocked = useCallback(
     (day: string, hour: number) => (slots[day] ?? []).includes(hour),
@@ -180,6 +166,9 @@ export function PracticeCalendar({
     (delta: number) => {
       const next = addDays(weekStart, delta * 7);
       setWeekStart(next);
+      setEditSeed(null);
+      setShowWorkHours(false);
+      setShowMore(false);
       startWeekTransition(() => {
         router.push(`/me?tab=practice&week=${next}`);
       });
@@ -188,10 +177,15 @@ export function PracticeCalendar({
   );
 
   function jumpToday() {
-    const monday = startOfWeekMonday(todayIso());
+    const today = todayIso();
+    const monday = startOfWeekMonday(today);
     setWeekStart(monday);
+    setActiveDay(today);
+    setEditSeed(null);
+    setShowWorkHours(false);
+    setShowMore(false);
     startWeekTransition(() => {
-      router.push(`/me?tab=practice&week=${monday}`);
+      router.push(`/me?tab=practice&week=${monday}&day=${today}`);
     });
   }
 
@@ -206,7 +200,7 @@ export function PracticeCalendar({
         if (hours.size === 0) delete next[cell.day];
         else next[cell.day] = [...hours].sort((a, b) => a - b);
       }
-      return applyLeagueDayBlocks(next, leagueDays);
+      return applyLeagueDayBlocks(next, leagueDaySet);
     });
   }
 
@@ -216,6 +210,7 @@ export function PracticeCalendar({
 
     applyCellsLocally(editable, mode);
     pendingWrites.current += 1;
+    setEditPending(true);
 
     const n = editable.length;
     const savedMsg =
@@ -232,51 +227,30 @@ export function PracticeCalendar({
         if (mode === "block") await blockPracticeCells(editable);
         else await unblockPracticeCells(editable);
         toast(savedMsg);
+        setEditSeed(null);
       } catch {
         toast("Couldn’t save — try again", "error");
       } finally {
         pendingWrites.current = Math.max(0, pendingWrites.current - 1);
+        setEditPending(false);
       }
     });
   }
 
-  function endPointer(shouldCommit: boolean) {
-    if (!dragAnchor) {
-      setDragging(false);
-      setDragCurrent(null);
-      return;
-    }
-
-    const end = dragCurrent ?? dragAnchor;
-    const cells = cellsInRect(dragAnchor, end, days).filter(
-      (cell) => !isLeagueDay(cell.day),
-    );
-    const mode = dragMode.current;
-
-    setDragging(false);
-    setDragAnchor(null);
-    setDragCurrent(null);
-
-    if (shouldCommit && cells.length > 0) {
-      commitCells(cells, mode);
-    }
+  function openDayEdit(day: string) {
+    setActiveDay(day);
+    if (isLeagueDay(day)) return;
+    setShowWorkHours(false);
+    setShowMore(false);
+    setEditSeed({ days: [day], hours: [] });
   }
 
-  function onPointerDown(cell: Cell, event: React.PointerEvent) {
-    if (event.button !== 0) return;
-    if (isLeagueDay(cell.day)) return;
-    event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-    dragMode.current = isBlocked(cell.day, cell.hour) ? "unblock" : "block";
-    setDragging(true);
-    setDragAnchor(cell);
-    setDragCurrent(cell);
-  }
-
-  function onPointerEnter(cell: Cell) {
-    if (!dragging || !dragAnchor) return;
-    if (isLeagueDay(cell.day)) return;
-    setDragCurrent(cell);
+  function openHourEdit(day: string, hour: number) {
+    setActiveDay(day);
+    if (isLeagueDay(day)) return;
+    setShowWorkHours(false);
+    setShowMore(false);
+    setEditSeed({ days: [day], hours: [hour] });
   }
 
   function clearWeekBlocks() {
@@ -284,7 +258,7 @@ export function PracticeCalendar({
     setSlots((prev) => {
       const next = { ...prev };
       for (const day of editableDays) delete next[day];
-      return applyLeagueDayBlocks(next, leagueDays);
+      return applyLeagueDayBlocks(next, leagueDaySet);
     });
     pendingWrites.current += 1;
     startTransition(async () => {
@@ -304,7 +278,7 @@ export function PracticeCalendar({
     setSlots((prev) => {
       const next = { ...prev };
       delete next[activeDay];
-      return applyLeagueDayBlocks(next, leagueDays);
+      return applyLeagueDayBlocks(next, leagueDaySet);
     });
     pendingWrites.current += 1;
     startTransition(async () => {
@@ -331,7 +305,11 @@ export function PracticeCalendar({
           <button
             type="button"
             className="btn btn-secondary cal__recurring-btn"
-            onClick={() => setShowWorkHours(true)}
+            onClick={() => {
+              setEditSeed(null);
+              setShowMore(false);
+              setShowWorkHours(true);
+            }}
             disabled={weekLoading}
           >
             Recurring availability →
@@ -339,7 +317,11 @@ export function PracticeCalendar({
           <button
             type="button"
             className="btn btn-sm btn-ghost"
-            onClick={() => setShowMore(true)}
+            onClick={() => {
+              setEditSeed(null);
+              setShowWorkHours(false);
+              setShowMore(true);
+            }}
             disabled={weekLoading}
             aria-label="More calendar actions"
           >
@@ -393,7 +375,7 @@ export function PracticeCalendar({
                 ]
                   .filter(Boolean)
                   .join(" ")}
-                onClick={() => setActiveDay(day)}
+                onClick={() => openDayEdit(day)}
               >
                 <span className="cal-days__wd">{weekdayShort(day)}</span>
                 <span className="cal-days__num">{dayNumber(day)}</span>
@@ -418,6 +400,13 @@ export function PracticeCalendar({
             <div className="cal-daypanel">
               <div className="cal-daypanel__head">
                 <h2>{formatDisplayDay(activeDay)}</h2>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={jumpToday}
+                >
+                  Today
+                </button>
               </div>
 
               {activeLeague ? (
@@ -433,7 +422,7 @@ export function PracticeCalendar({
                 />
               ) : isLeagueDay(activeDay) ? (
                 <p className="cal-league-lock">
-                  League night — practice locked.
+                  League night. Practice locked.
                 </p>
               ) : null}
 
@@ -444,14 +433,10 @@ export function PracticeCalendar({
                 ]
                   .filter(Boolean)
                   .join(" ")}
-                onPointerUp={() => endPointer(true)}
-                onPointerCancel={() => endPointer(false)}
               >
                 {PRACTICE_HOURS.map((hour) => {
-                  const cell = { day: activeDay, hour };
                   const leagueLocked = isLeagueDay(activeDay);
                   const blocked = isBlocked(activeDay, hour) || leagueLocked;
-                  const inDrag = !leagueLocked && mobileDragHours.has(hour);
                   const fromWork =
                     !leagueLocked &&
                     (recurringWeek[activeDay] ?? []).includes(hour);
@@ -463,14 +448,12 @@ export function PracticeCalendar({
                       className={[
                         "cal-hours__row",
                         blocked ? "is-blocked" : "",
-                        inDrag ? "is-drag" : "",
                         fromWork && blocked ? "is-work" : "",
                         leagueLocked ? "is-league-lock" : "",
                       ]
                         .filter(Boolean)
                         .join(" ")}
-                      onPointerDown={(event) => onPointerDown(cell, event)}
-                      onPointerEnter={() => onPointerEnter(cell)}
+                      onClick={() => openHourEdit(activeDay, hour)}
                     >
                       <span className="cal-hours__label">
                         {formatHourRange(hour)}
@@ -478,7 +461,7 @@ export function PracticeCalendar({
                       <span className="cal-hours__state">
                         {leagueLocked
                           ? "League"
-                          : blocked || inDrag
+                          : blocked
                             ? fromWork
                               ? "Work default"
                               : "Unavailable"
@@ -493,11 +476,7 @@ export function PracticeCalendar({
 
           <div className="cal-desktop">
             <div className="cal-scroll">
-              <div
-                className="cal-week"
-                onPointerUp={() => endPointer(true)}
-                onPointerCancel={() => endPointer(false)}
-              >
+              <div className="cal-week">
                 <div className="cal-week__corner" aria-hidden />
                 {days.map((day) => (
                   <button
@@ -507,10 +486,11 @@ export function PracticeCalendar({
                       "cal-week__dayhead",
                       day === todayIso() ? "is-today" : "",
                       leagueByDay[day] ? "is-league" : "",
+                      day === activeDay ? "is-active-day" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
-                    onClick={() => setActiveDay(day)}
+                    onClick={() => openDayEdit(day)}
                   >
                     <span>{weekdayShort(day)}</span>
                     <strong>{dayNumber(day)}</strong>
@@ -525,7 +505,6 @@ export function PracticeCalendar({
                     const cell = { day, hour };
                     const leagueLocked = isLeagueDay(day);
                     const blocked = isBlocked(day, hour) || leagueLocked;
-                    const inDrag = !leagueLocked && dragKeys.has(cellKey(cell));
                     return (
                       <button
                         key={cellKey(cell)}
@@ -534,14 +513,12 @@ export function PracticeCalendar({
                         className={[
                           "cal-week__cell",
                           blocked ? "is-blocked" : "",
-                          inDrag ? "is-drag" : "",
                           leagueLocked ? "is-league-lock" : "",
                         ]
                           .filter(Boolean)
                           .join(" ")}
-                        aria-label={`${weekdayShort(day)} ${formatHourLabel(hour)} ${leagueLocked ? "league" : blocked ? "blocked" : "open"}`}
-                        onPointerDown={(event) => onPointerDown(cell, event)}
-                        onPointerEnter={() => onPointerEnter(cell)}
+                        aria-label={`${weekdayShort(day)} ${formatHourLabel(hour)} ${leagueLocked ? "league" : blocked ? "unavailable" : "open"}`}
+                        onClick={() => openHourEdit(day, hour)}
                       />
                     );
                   }),
@@ -592,6 +569,16 @@ export function PracticeCalendar({
           </button>
         </div>
       </ActionSheet>
+
+      <PracticeAvailabilitySheet
+        open={Boolean(editSeed)}
+        onClose={() => setEditSeed(null)}
+        weekDays={days}
+        leagueDaySet={leagueDaySet}
+        seed={editSeed ?? { days: [], hours: [] }}
+        pending={editPending}
+        onCommit={(cells, mode) => commitCells(cells, mode)}
+      />
 
       <RecurringBlocksSheet
         open={showWorkHours}

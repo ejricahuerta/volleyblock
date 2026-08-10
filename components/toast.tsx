@@ -46,7 +46,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastContext.Provider value={api}>
-      {children}
+      <div className="app-root">{children}</div>
       <div className="toast-viewport" aria-live="polite" aria-relevant="additions">
         {items.map((item) => (
           <div

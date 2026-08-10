@@ -11,6 +11,10 @@ import { useRouter } from "next/navigation";
 import { CalendarWeekSkeleton } from "@/components/calendar-week-skeleton";
 import { LeagueDayBanner } from "@/components/league-day-banner";
 import {
+  TeamUnavailableSheet,
+  type TeamUnavailableFocus,
+} from "@/components/team-unavailable-sheet";
+import {
   PRACTICE_HOURS,
   addDays,
   dayNumber,
@@ -27,6 +31,8 @@ import type { LeagueDayInfo } from "@/lib/league";
 import {
   dayOpenScore,
   mergeHeat,
+  unavailableForHour,
+  type PlayerAvailability,
   type TeamMergeMap,
 } from "@/lib/team-availability";
 
@@ -34,7 +40,7 @@ type TeamCalendarProps = {
   initialWeekStart: string;
   rosterSize: number;
   merge: TeamMergeMap;
-  playerNames: string[];
+  playerAvailability: PlayerAvailability[];
   leagueByDay: Record<string, LeagueDayInfo>;
 };
 
@@ -43,24 +49,45 @@ function pickDefaultDay(days: string[]): string {
   return days.includes(today) ? today : days[0];
 }
 
-function formatOutLabel(blocked: number, total: number): string {
-  if (blocked === 0) return "available";
+function formatOutLabel(
+  blocked: number,
+  total: number,
+  isLeague = false,
+): string {
+  if (isLeague) return "League";
+  if (blocked === 0) return "";
   return `${blocked}/${total}`;
+}
+
+function formatHourNames(
+  players: PlayerAvailability[],
+  day: string,
+  hour: number,
+  isLeague: boolean,
+): string {
+  if (isLeague) return "League";
+  const out = unavailableForHour(players, day, hour);
+  if (out.length === 0) return "";
+  return out.map((player) => player.name).join(", ");
 }
 
 export function TeamCalendar({
   initialWeekStart,
   rosterSize,
   merge: initialMerge,
-  playerNames,
+  playerAvailability: initialPlayers,
   leagueByDay: initialLeague,
 }: TeamCalendarProps) {
   const router = useRouter();
   const [weekStart, setWeekStart] = useState(initialWeekStart);
   const [merge, setMerge] = useState(initialMerge);
+  const [players, setPlayers] = useState(initialPlayers);
   const [leagueByDay, setLeagueByDay] = useState(initialLeague);
   const [weekPending, startWeekTransition] = useTransition();
   const [syncedWeek, setSyncedWeek] = useState(initialWeekStart);
+  const [sheetFocus, setSheetFocus] = useState<TeamUnavailableFocus | null>(
+    null,
+  );
   const weekLoading =
     weekPending || weekStart !== syncedWeek || weekStart !== initialWeekStart;
   const days = useMemo(() => weekDates(weekStart), [weekStart]);
@@ -72,8 +99,10 @@ export function TeamCalendar({
     setWeekStart(initialWeekStart);
     setSyncedWeek(initialWeekStart);
     setMerge(initialMerge);
+    setPlayers(initialPlayers);
     setLeagueByDay(initialLeague);
-  }, [initialWeekStart, initialMerge, initialLeague]);
+    setSheetFocus(null);
+  }, [initialWeekStart, initialMerge, initialPlayers, initialLeague]);
 
   useEffect(() => {
     setActiveDay((current) =>
@@ -85,6 +114,7 @@ export function TeamCalendar({
     (delta: number) => {
       const next = addDays(weekStart, delta * 7);
       setWeekStart(next);
+      setSheetFocus(null);
       startWeekTransition(() => {
         router.push(`/?week=${next}`);
       });
@@ -95,9 +125,15 @@ export function TeamCalendar({
   function jumpToday() {
     const monday = startOfWeekMonday(todayIso());
     setWeekStart(monday);
+    setSheetFocus(null);
     startWeekTransition(() => {
       router.push(`/?week=${monday}`);
     });
+  }
+
+  function openHourSheet(day: string, hour: number) {
+    setActiveDay(day);
+    setSheetFocus({ mode: "hour", day, hour });
   }
 
   const cell = (day: string, hour: number) =>
@@ -110,6 +146,14 @@ export function TeamCalendar({
     };
 
   const activeLeague = leagueByDay[activeDay];
+  const sheetPlayers = useMemo(() => {
+    if (!sheetFocus || sheetFocus.mode !== "hour") return [];
+    return unavailableForHour(players, sheetFocus.day, sheetFocus.hour);
+  }, [players, sheetFocus]);
+  const sheetIsLeague = sheetFocus
+    ? Boolean(leagueByDay[sheetFocus.day])
+    : false;
+  const playerNames = players.map((p) => p.name);
 
   return (
     <div
@@ -146,11 +190,13 @@ export function TeamCalendar({
         <div className="cal-days" role="tablist" aria-label="Days this week">
           {days.map((day) => {
             const score = dayOpenScore(merge, day);
-            const heat = weekLoading
-              ? "green"
-              : mergeHeat(score.worstBlocked, score.total || rosterSize);
             const selected = day === activeDay;
             const league = weekLoading ? null : leagueByDay[day];
+            const heat = weekLoading
+              ? "green"
+              : league
+                ? "league"
+                : mergeHeat(score.worstBlocked, score.total || rosterSize);
             return (
               <button
                 key={day}
@@ -216,19 +262,33 @@ export function TeamCalendar({
                 </button>
               </div>
               {activeLeague ? <LeagueDayBanner info={activeLeague} /> : null}
-              <div className="cal-hours cal-hours--readonly">
+              <div className="cal-hours cal-hours--team">
                 {PRACTICE_HOURS.map((hour) => {
                   const data = cell(activeDay, hour);
-                  const heat = mergeHeat(data.blocked, data.total);
+                  const isLeague = Boolean(activeLeague);
+                  const heat = isLeague
+                    ? "league"
+                    : mergeHeat(data.blocked, data.total);
                   return (
-                    <div key={hour} className={`cal-hours__row heat-${heat}`}>
+                    <button
+                      key={hour}
+                      type="button"
+                      className={[
+                        "cal-hours__row",
+                        `heat-${heat}`,
+                        isLeague ? "is-league-day" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onClick={() => openHourSheet(activeDay, hour)}
+                    >
                       <span className="cal-hours__label">
                         {formatHourRange(hour)}
                       </span>
                       <span className="cal-hours__state">
-                        {formatOutLabel(data.blocked, data.total)}
+                        {formatHourNames(players, activeDay, hour, isLeague)}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -264,15 +324,37 @@ export function TeamCalendar({
                   </div>,
                   ...days.map((day) => {
                     const data = cell(day, hour);
-                    const heat = mergeHeat(data.blocked, data.total);
+                    const isLeague = Boolean(leagueByDay[day]);
+                    const heat = isLeague
+                      ? "league"
+                      : mergeHeat(data.blocked, data.total);
+                    const label = formatHourNames(
+                      players,
+                      day,
+                      hour,
+                      isLeague,
+                    );
                     return (
-                      <div
+                      <button
                         key={`${day}:${hour}`}
-                        className={`cal-week__cell cal-week__cell--team heat-${heat}`}
-                        title={`${weekdayShort(day)} ${formatHourLabel(hour)} · ${data.blocked} unavailable / ${data.available} free`}
+                        type="button"
+                        className={[
+                          "cal-week__cell",
+                          "cal-week__cell--team",
+                          `heat-${heat}`,
+                          isLeague ? "is-league-day" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        title={
+                          label
+                            ? `${weekdayShort(day)} ${formatHourLabel(hour)} · ${label}`
+                            : `${weekdayShort(day)} ${formatHourLabel(hour)} · open`
+                        }
+                        onClick={() => openHourSheet(day, hour)}
                       >
-                        <span>{formatOutLabel(data.blocked, data.total)}</span>
-                      </div>
+                        <span>{label}</span>
+                      </button>
                     );
                   }),
                 ])}
@@ -288,12 +370,25 @@ export function TeamCalendar({
       )}
 
       <div className="cal-legend cal-legend--compact">
-        <span className="heat-swatch heat-green" /> available
-        <span className="heat-swatch heat-yellow" /> 2/6
-        <span className="heat-swatch heat-orange" /> 3/6
-        <span className="heat-swatch heat-grey" /> all out
-        <span className="chip chip--league">L</span> league
+        <span className="heat-swatch heat-green" /> Open
+        <span className="heat-swatch heat-yellow" /> Partial
+        <span className="heat-swatch heat-orange" /> Half out
+        <span className="heat-swatch heat-red" /> All out
+        <span className="heat-swatch heat-league" /> League
       </div>
+
+      <TeamUnavailableSheet
+        open={Boolean(sheetFocus)}
+        onClose={() => setSheetFocus(null)}
+        focus={sheetFocus}
+        players={sheetPlayers}
+        isLeagueDay={sheetIsLeague}
+        onUpdateAvailability={() => {
+          const day = sheetFocus?.day ?? activeDay;
+          setSheetFocus(null);
+          router.push(`/me?tab=practice&week=${weekStart}&day=${day}`);
+        }}
+      />
     </div>
   );
 }

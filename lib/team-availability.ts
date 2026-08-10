@@ -1,5 +1,17 @@
 import { PRACTICE_HOURS, type DaySlotMap } from "@/lib/calendar";
 
+export type PlayerAvailability = {
+  id: string;
+  name: string;
+  slots: DaySlotMap;
+};
+
+export type UnavailablePlayer = {
+  id: string;
+  name: string;
+  blockedHours: number;
+};
+
 export type CellMerge = {
   day: string;
   hour: number;
@@ -10,8 +22,8 @@ export type CellMerge = {
 
 export type TeamMergeMap = Record<string, CellMerge>; // key `${day}:${hour}`
 
-/** green available · yellow ~2/6 out · orange ~3/6 out · grey all out */
-export type MergeHeat = "green" | "yellow" | "orange" | "grey";
+/** green available · yellow partial · orange ~half out · red all out */
+export type MergeHeat = "green" | "yellow" | "orange" | "red";
 
 export function buildTeamMerge(
   rosterSize: number,
@@ -44,15 +56,16 @@ export function buildTeamMerge(
 
 /**
  * Color by share unavailable (blocked / total):
- * - 0/6 → green (available)
- * - ~2/6 → yellow (partial)
- * - ~3/6+ → orange
- * - 6/6 → grey (not available)
+ * - 0 → green (available)
+ * - partial → yellow
+ * - ~half+ → orange
+ * - all out → red
+ * League days use a separate dark-grey style in the UI.
  */
 export function mergeHeat(blocked: number, total: number): MergeHeat {
-  if (total <= 0) return "grey";
+  if (total <= 0) return "red";
   if (blocked <= 0) return "green";
-  if (blocked >= total) return "grey";
+  if (blocked >= total) return "red";
 
   const ratio = blocked / total;
   // 2/6 ≈ 0.333 → yellow; 3/6 = 0.5 → orange
@@ -75,4 +88,34 @@ export function dayOpenScore(
     if (cell.blocked > worstBlocked) worstBlocked = cell.blocked;
   }
   return { bestAvailable, worstBlocked, total };
+}
+
+/** Players with at least one blocked hour that day. */
+export function unavailableForDay(
+  players: PlayerAvailability[],
+  day: string,
+): UnavailablePlayer[] {
+  const out: UnavailablePlayer[] = [];
+  for (const player of players) {
+    const blockedHours = (player.slots[day] ?? []).length;
+    if (blockedHours > 0) {
+      out.push({ id: player.id, name: player.name, blockedHours });
+    }
+  }
+  return out;
+}
+
+/** Players blocked at a specific hour. */
+export function unavailableForHour(
+  players: PlayerAvailability[],
+  day: string,
+  hour: number,
+): UnavailablePlayer[] {
+  const out: UnavailablePlayer[] = [];
+  for (const player of players) {
+    if ((player.slots[day] ?? []).includes(hour)) {
+      out.push({ id: player.id, name: player.name, blockedHours: 1 });
+    }
+  }
+  return out;
 }
