@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { logout } from "@/app/actions/auth";
 import type { Player } from "@/db/schema";
 
 type MobileTopBarProps = {
@@ -96,6 +97,15 @@ export function MobileTopBar({
             >
               Team calendar
             </Link>
+            <form action={logout}>
+              <button
+                type="submit"
+                className="top-bar__menu-item"
+                role="menuitem"
+              >
+                Log out
+              </button>
+            </form>
           </div>
         ) : null}
       </div>
