@@ -268,6 +268,10 @@ select {
   z-index: 40;
 }
 
+.top-bar__menu form {
+  margin: 0;
+}
+
 .top-bar__menu-item {
   appearance: none;
   display: block;

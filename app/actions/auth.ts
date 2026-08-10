@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import {
   PLAYER_ID_COOKIE,
+  TEAM_ADMIN_COOKIE,
+  TEAM_AUTH_COOKIE,
   canAccessCaptain,
   findActivePlayerByName,
   getAccessCode,
@@ -113,4 +115,13 @@ export async function clearPlayer() {
   const jar = await cookies();
   jar.delete(PLAYER_ID_COOKIE);
   redirect("/who");
+}
+
+/** Clear team + player cookies and return to the login form. */
+export async function logout() {
+  const jar = await cookies();
+  jar.delete(TEAM_AUTH_COOKIE);
+  jar.delete(TEAM_ADMIN_COOKIE);
+  jar.delete(PLAYER_ID_COOKIE);
+  redirect("/unauthorized");
 }
