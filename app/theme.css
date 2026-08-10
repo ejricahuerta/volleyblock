@@ -1027,18 +1027,44 @@ select {
   background: var(--white);
 }
 
+.field__error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--red-500);
+  font-weight: 500;
+}
+
 .unauth {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: var(--layout-gutter);
-  background: var(--ink-900);
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(233, 78, 27, 0.18), transparent),
+    var(--ink-900);
   color: var(--white);
 }
 
 .unauth-card {
-  max-width: 420px;
+  width: min(100%, 400px);
   text-align: center;
+}
+
+.unauth-card .brand-mark {
+  font-size: clamp(36px, 8vw, 52px);
+  color: var(--white);
+  margin: 0;
+}
+
+.unauth-card .brand-mark span {
+  color: var(--orange-400);
+}
+
+.unauth-card__tag {
+  margin: 8px 0 28px;
+  font-size: 14px;
+  color: var(--ink-300);
+  letter-spacing: 0.04em;
 }
 
 .unauth-card .eyebrow {
@@ -1055,6 +1081,45 @@ select {
 .unauth-card p {
   color: var(--ink-300);
   margin: 0 0 24px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  text-align: left;
+}
+
+.login-form .field label {
+  color: var(--ink-300);
+}
+
+.login-form .field input {
+  background: var(--cream-50);
+  border-color: transparent;
+}
+
+.login-form .field input:focus {
+  outline-color: var(--orange-400);
+}
+
+.login-form .field__error {
+  color: #ff8a8a;
+}
+
+.login-form__error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: rgba(209, 69, 69, 0.2);
+  color: #ffb4b4;
+  font-size: 13px;
+  text-align: center;
+}
+
+.login-form .btn-primary {
+  margin-top: 4px;
+  min-height: 48px;
 }
 
 /* Weekly practice calendar — mobile first */

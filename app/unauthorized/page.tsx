@@ -1,15 +1,33 @@
-export default function UnauthorizedPage() {
+import { redirect } from "next/navigation";
+import { LoginForm } from "@/components/login-form";
+import { getCurrentPlayer, hasTeamAuth } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+type UnauthorizedPageProps = {
+  searchParams: Promise<{ name?: string; error?: string }>;
+};
+
+export default async function UnauthorizedPage({
+  searchParams,
+}: UnauthorizedPageProps) {
+  if ((await hasTeamAuth()) && (await getCurrentPlayer())) {
+    redirect("/me");
+  }
+
+  const params = await searchParams;
+  const initialName = params.name?.trim() ?? "";
+  const initialError =
+    params.error === "roster" ? "Name not on roster." : null;
+
   return (
     <main className="unauth">
       <div className="unauth-card page-enter">
-        <p className="eyebrow">401</p>
-        <h1>
-          Wrong <span className="accent-italic">door</span> →
-        </h1>
-        <p>
-          This hub is for 1 Inch Vert only. Open the link your captain shared
-          with the team code.
+        <p className="brand-mark">
+          1 Inch <span>Vert</span>
         </p>
+        <p className="unauth-card__tag">Team hub</p>
+        <LoginForm initialName={initialName} initialError={initialError} />
       </div>
     </main>
   );

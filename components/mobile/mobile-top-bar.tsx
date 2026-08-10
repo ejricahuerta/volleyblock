@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { clearPlayer } from "@/app/actions/auth";
 import type { Player } from "@/db/schema";
 
 type MobileTopBarProps = {
@@ -49,7 +48,10 @@ export function MobileTopBar({
             {firstName}
           </Link>
         ) : (
-          <Link href="/who" className="top-bar__chip top-bar__chip--muted">
+          <Link
+            href="/unauthorized"
+            className="top-bar__chip top-bar__chip--muted"
+          >
             You
           </Link>
         )}
@@ -66,22 +68,16 @@ export function MobileTopBar({
 
         {menuOpen ? (
           <div className="top-bar__menu" role="menu">
-            {player ? (
-              <form action={clearPlayer}>
-                <button type="submit" className="top-bar__menu-item" role="menuitem">
-                  Switch player
-                </button>
-              </form>
-            ) : (
+            {showCaptain ? (
               <Link
                 href="/who"
                 className="top-bar__menu-item"
                 role="menuitem"
                 onClick={() => setMenuOpen(false)}
               >
-                Who are you?
+                Switch player
               </Link>
-            )}
+            ) : null}
             {showCaptain ? (
               <Link
                 href="/captain"

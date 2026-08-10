@@ -1,3 +1,4 @@
+import { identifyPlayerByName } from "@/app/actions/auth";
 import { asc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { PlayerShell } from "@/components/player-shell";
@@ -22,7 +23,7 @@ import {
 export const dynamic = "force-dynamic";
 
 type HomePageProps = {
-  searchParams: Promise<{ week?: string }>;
+  searchParams: Promise<{ week?: string; name?: string }>;
 };
 
 export default async function HomePage({ searchParams }: HomePageProps) {
@@ -31,6 +32,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   }
 
   const params = await searchParams;
+  if (params.name?.trim() && !(await getCurrentPlayer())) {
+    await identifyPlayerByName(params.name);
+  }
+
   const player = await getCurrentPlayer();
   const showCaptain = await canAccessCaptain();
 

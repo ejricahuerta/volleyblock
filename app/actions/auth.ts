@@ -1,20 +1,95 @@
 "use server";
 
+import { redirect } from "next/navigation";
+import {
+  PLAYER_ID_COOKIE,
+  canAccessCaptain,
+  findActivePlayerByName,
+  getAccessCode,
+  hasTeamAuth,
+  setPlayerIdCookie,
+  setTeamAuthCookie,
+} from "@/lib/auth";
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { players } from "@/db/schema";
-import {
-  COOKIE_MAX_AGE,
-  PLAYER_ID_COOKIE,
-  hasTeamAuth,
-} from "@/lib/auth";
+
+export type SignInState = {
+  name?: string;
+  nameError?: string;
+  codeError?: string;
+  error?: string;
+};
+
+export async function signInWithNameAndCode(
+  _prev: SignInState,
+  formData: FormData,
+): Promise<SignInState> {
+  const name = String(formData.get("name") ?? "");
+  const code = String(formData.get("code") ?? "");
+  const trimmedName = name.trim();
+  const trimmedCode = code.trim();
+
+  const state: SignInState = { name: trimmedName };
+
+  if (!trimmedName) {
+    state.nameError = "Enter your name.";
+  }
+  if (!trimmedCode) {
+    state.codeError = "Enter the team code.";
+  }
+  if (state.nameError || state.codeError) {
+    return state;
+  }
+
+  if (trimmedCode !== getAccessCode()) {
+    return { ...state, codeError: "Wrong team code." };
+  }
+
+  const player = await findActivePlayerByName(trimmedName);
+  if (!player) {
+    return { ...state, nameError: "Name not on roster." };
+  }
+
+  await setTeamAuthCookie();
+  await setPlayerIdCookie(player.id);
+  redirect("/me");
+}
+
+/**
+ * After proxy mints team_auth from ?code=, resolve ?name= to player_id.
+ * On failure redirects to /unauthorized with name + error query.
+ * On success redirects to /me.
+ */
+export async function identifyPlayerByName(rawName: string): Promise<void> {
+  if (!(await hasTeamAuth())) {
+    redirect("/unauthorized");
+  }
+
+  const name = rawName.trim();
+  if (!name) {
+    redirect("/");
+  }
+
+  const player = await findActivePlayerByName(name);
+  if (!player) {
+    redirect(
+      `/unauthorized?name=${encodeURIComponent(name)}&error=roster`,
+    );
+  }
+
+  await setPlayerIdCookie(player.id);
+  redirect("/me");
+}
 
 export async function selectPlayer(playerId: string, formData?: FormData) {
   void formData;
   if (!(await hasTeamAuth())) {
     redirect("/unauthorized");
+  }
+  if (!(await canAccessCaptain())) {
+    redirect("/me");
   }
 
   const [player] = await db
@@ -27,22 +102,15 @@ export async function selectPlayer(playerId: string, formData?: FormData) {
     throw new Error("Player not found.");
   }
 
-  const jar = await cookies();
-  jar.set({
-    name: PLAYER_ID_COOKIE,
-    value: player.id,
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: COOKIE_MAX_AGE,
-  });
-
+  await setPlayerIdCookie(player.id);
   redirect("/me");
 }
 
 export async function clearPlayer() {
+  if (!(await canAccessCaptain())) {
+    redirect("/me");
+  }
   const jar = await cookies();
   jar.delete(PLAYER_ID_COOKIE);
-  redirect("/");
+  redirect("/who");
 }

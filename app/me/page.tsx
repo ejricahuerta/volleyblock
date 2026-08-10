@@ -1,3 +1,4 @@
+import { identifyPlayerByName } from "@/app/actions/auth";
 import { and, asc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { LeagueAbsence } from "@/components/league-absence";
@@ -22,7 +23,12 @@ import {
 export const dynamic = "force-dynamic";
 
 type MePageProps = {
-  searchParams: Promise<{ tab?: string; week?: string; day?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    week?: string;
+    day?: string;
+    name?: string;
+  }>;
 };
 
 export default async function MePage({ searchParams }: MePageProps) {
@@ -30,12 +36,18 @@ export default async function MePage({ searchParams }: MePageProps) {
     redirect("/unauthorized");
   }
 
-  const player = await getCurrentPlayer();
-  if (!player) {
-    redirect("/who");
+  const params = await searchParams;
+  if (params.name?.trim()) {
+    const current = await getCurrentPlayer();
+    if (!current) {
+      await identifyPlayerByName(params.name);
+    }
   }
 
-  const params = await searchParams;
+  const player = await getCurrentPlayer();
+  if (!player) {
+    redirect((await canAccessCaptain()) ? "/who" : "/unauthorized");
+  }
   const leagueAllowed = canSeeLeague(player.role);
   const tab =
     params.tab === "league" && leagueAllowed ? "league" : "practice";

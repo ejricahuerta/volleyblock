@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ActionSheet } from "@/components/mobile/action-sheet";
 import {
   PRACTICE_HOURS,
@@ -44,17 +44,19 @@ export function PracticeAvailabilitySheet({
   onCommit,
 }: PracticeAvailabilitySheetProps) {
   const [selectedDays, setSelectedDays] = useState<Set<string>>(
-    () => new Set(seed.days),
+    () => new Set(seed.days.filter((day) => !leagueDaySet.has(day))),
   );
   const [selectedHours, setSelectedHours] = useState<Set<number>>(
     () => new Set(seed.hours),
   );
+  const seedKey = `${open}:${seed.days.join(",")}:${seed.hours.join(",")}`;
+  const [appliedSeedKey, setAppliedSeedKey] = useState(seedKey);
 
-  useEffect(() => {
-    if (!open) return;
+  if (open && seedKey !== appliedSeedKey) {
+    setAppliedSeedKey(seedKey);
     setSelectedDays(new Set(seed.days.filter((day) => !leagueDaySet.has(day))));
     setSelectedHours(new Set(seed.hours));
-  }, [open, seed, leagueDaySet]);
+  }
 
   const editableDays = useMemo(
     () => weekDays.filter((day) => !leagueDaySet.has(day)),
