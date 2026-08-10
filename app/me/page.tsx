@@ -22,7 +22,7 @@ import {
 export const dynamic = "force-dynamic";
 
 type MePageProps = {
-  searchParams: Promise<{ tab?: string; week?: string }>;
+  searchParams: Promise<{ tab?: string; week?: string; day?: string }>;
 };
 
 export default async function MePage({ searchParams }: MePageProps) {
@@ -47,6 +47,8 @@ export default async function MePage({ searchParams }: MePageProps) {
       : todayIso(),
   );
   const weekEnd = addDays(weekStart, 6);
+  const initialDay =
+    params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : undefined;
 
   const { slots: initialSlots, recurring } = await loadPlayerEffectiveSlots(
     player.id,
@@ -97,7 +99,8 @@ export default async function MePage({ searchParams }: MePageProps) {
                 My <span className="accent-italic">hours</span>
               </h1>
               <p>
-                Set recurring availability, then tap days to block one-offs.
+                Tap a day or time to update availability. You can select
+                multiple days and hours.
               </p>
             </section>
             <PracticeCalendar
@@ -106,6 +109,7 @@ export default async function MePage({ searchParams }: MePageProps) {
               initialRecurring={recurring}
               leagueByDay={leagueByDay}
               canEditLeague={leagueAllowed}
+              initialDay={initialDay}
             />
           </>
         ) : (

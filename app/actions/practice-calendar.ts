@@ -42,7 +42,7 @@ async function loadRecurringSet(playerId: string) {
   return new Set(rows.map((row) => `${row.weekday}:${row.hour}`));
 }
 
-/** Block specific day×hour cells (week grid drag-select). */
+/** Block specific day×hour cells. */
 export async function blockPracticeCells(
   cells: { day: string; hour: number }[],
 ) {

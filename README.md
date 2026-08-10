@@ -6,7 +6,7 @@ Mobile-first practice availability and Friday league absence tracking for **1 In
 
 - Next.js App Router + TypeScript
 - Supabase / Vercel Postgres via Drizzle ORM (`postgres.js`)
-- Edge middleware team-code auth + player identity cookie
+- Edge proxy team-code auth + player identity cookie
 - 6ixBack cream / ink / orange theme (Fraunces + Inter + JetBrains Mono)
 - Player shell: bottom nav (Team / Mine / League), top bar, action sheets
 

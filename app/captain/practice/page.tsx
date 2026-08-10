@@ -1,7 +1,7 @@
-import { and, asc, eq, gte, lte } from "drizzle-orm";
 import Link from "next/link";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { players, practiceSlots } from "@/db/schema";
+import { players } from "@/db/schema";
 import {
   PRACTICE_HOURS,
   addDays,
@@ -12,6 +12,7 @@ import {
   weekDates,
   weekdayShort,
 } from "@/lib/calendar";
+import { loadRosterEffectiveSlotMaps } from "@/lib/load-effective-slots";
 import { MIN_ROSTER } from "@/lib/league";
 
 export const dynamic = "force-dynamic";
@@ -40,24 +41,22 @@ export default async function CaptainPracticePage({
     .where(eq(players.active, true))
     .orderBy(asc(players.name));
 
-  const slotRows = await db
-    .select()
-    .from(practiceSlots)
-    .where(
-      and(
-        gte(practiceSlots.day, weekStart),
-        lte(practiceSlots.day, weekEnd),
-        eq(practiceSlots.status, "blocked"),
-      ),
-    );
+  const effectiveMaps = await loadRosterEffectiveSlotMaps(
+    roster.map((row) => row.id),
+    weekStart,
+    weekEnd,
+  );
 
   const blockedByPlayerDay = new Map<string, number[]>();
-  for (const row of slotRows) {
-    const key = `${row.playerId}:${row.day}`;
-    const list = blockedByPlayerDay.get(key) ?? [];
-    list.push(row.hour);
-    blockedByPlayerDay.set(key, list);
-  }
+  roster.forEach((player, index) => {
+    const slots = effectiveMaps[index] ?? {};
+    for (const day of days) {
+      const hours = slots[day] ?? [];
+      if (hours.length > 0) {
+        blockedByPlayerDay.set(`${player.id}:${day}`, hours);
+      }
+    }
+  });
 
   const totals = days.map((day) => {
     const available = roster.filter((player) => {
@@ -79,8 +78,9 @@ export default async function CaptainPracticePage({
           Weekly <span className="accent-italic">heatmap</span>
         </h1>
         <p>
-          Players drag-block days or pick hour slots (9am–12am). Green totals =
-          enough bodies (≥ {MIN_ROSTER}).
+          Players update availability on Mine — tap a day or time and select
+          multiple hours if needed. Green totals = enough bodies (≥ {MIN_ROSTER}
+          ).
         </p>
       </section>
 
@@ -132,9 +132,9 @@ export default async function CaptainPracticePage({
                           : "cell-dot--available";
                     const title =
                       state === "blocked"
-                        ? "Fully blocked"
+                        ? "Fully unavailable"
                         : state === "partial"
-                          ? `Blocked ${blocked.length}/${PRACTICE_HOURS.length}h`
+                          ? `Unavailable ${blocked.length}/${PRACTICE_HOURS.length}h`
                           : "Open";
                     return (
                       <td key={day}>
